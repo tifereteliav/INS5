@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InsuQuest – אתגר האינסולין</title>
+    <!-- Tailwind CSS CDN --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome for Icons --><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <style>
+        /* Hebrew font setting - Heebo */
+        @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@100..900&display=swap');
+        body {
+            font-family: 'Heebo', sans-serif;
+            background-color: #f0f4f8; /* Light blue-gray background */
+        }
+        .container-card {
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            position: relative; 
+            overflow: hidden; 
+            z-index: 1;
+            background-color: transparent; /* הרקע הלבן מוגדר ב-::after */
+        }
+
+        /* פס זוהר (השכבה החיצונית המוארת) */
+        .container-card::before {
+            content: '';
+            position: absolute;
+            top: -15px; 
+            left: -15px; 
+            right: -15px; 
+            bottom: -15px; 
+            background: linear-gradient(45deg, #8b5cf6, #3b82f6, #06b6d4, #8b5cf6); /* גווני כחול-סגול */
+            background-size: 400% 400%;
+            z-index: -2; 
+            filter: blur(20px); 
+            animation: gradientBorder 8s ease infinite; 
+            border-radius: 35px; 
+        }
+
+        /* הרקע הפנימי הלבן (מסתיר את הזוהר הפנימי) */
+        .container-card::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: white; /* רקע לבן רגיל של הכרטיס */
+            border-radius: 16px; /* תואם ל-rounded-2xl של האלמנט הראשי */
+            z-index: -1; 
+        }
+
+        @keyframes gradientBorder {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Custom Keyframes for Smooth Question Transition */
+        @keyframes slideInRight {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+        .game-container {
+            animation: slideInRight 0.5s ease-out;
+        }
+        
+        .answer-btn {
+            transition: all 0.3s ease-in-out, background-color 0.1s;
+        }
+
+        /* Style for locked/selected answer button */
+        .answer-btn.selected {
+            background-color: #4f46e5; /* indigo-600 */
+            color: white;
+            transform: scale(1.03);
+            box-shadow: 0 5px 15px rgba(79, 70, 229, 0.5); /* Shadow matching indigo */
+            pointer-events: none; /* Disable clicking again */
+        }
+
+        /* Style for unselected, locked answers */
+        .answer-btn.locked {
+            opacity: 0.4;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+    <div id="app" class="w-full max-w-xl container-card rounded-2xl p-6 md:p-10">
+        
+        <!-- Game Content will be rendered here --></div>
+
+    <script>
+        // זמן מקסימלי למענה לשאלה - 40 שניות
+        const TIME_LIMIT = 40; 
+        const MAX_BONUS = 5; // Max bonus points per question
+        const TOTAL_QUESTIONS = 7;
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let timerInterval;
+        let startTime;
+        let isAnswerLocked = false;
+
+        // --- Question Data (Based on insuquest_spec.md) ---
+        const questions = [
+            // Q1:
+            { id: 1, q: "הזרקה מדויקת = ספיגה מצוינת.<br>באיזה מקום <span class=\"underline bg-yellow-300 px-1 rounded\">לא</span> נזריק אינסולין?", a: ["סביב הטבור", "צידי הירכיים", "זרוע עליונה", "מרחק של 4 אצבעות מהטבור"], correctIndex: 0, feedback: "נכון! יש לשמור מרחק של 2-4 אצבעות מהטבור כדי למנוע פגיעה בכלי דם גדולים ועצבים." },
+            // Q2: הוספת פסיק
+            { id: 2, q: "איפה נאכסן את עט האינסולין, שהוא חדש אך עדיין לא בשימוש?", a: ["במקפיא", "במגירה מוצלת", "במקרר"], correctIndex: 2, feedback: "מצוין! עט חדש (סגור) מאוחסן במקרר (בלי הקפאה) כדי לשמור על יעילותו עד לתאריך התפוגה." },
+            // Q3: הוספת פסיק
+            { id: 3, q: "מה גודל המחט האידיאלי להזרקת אינסולין, לרוב מטופלי הסוכרת?", a: ["4 מ\"מ", "6 מ\"מ", "8 מ\"מ", "10 מ\"מ"], correctIndex: 0, feedback: "מדויק! מחט באורך 4 מ\"מ מספיקה למבוגרים (ללא קפלי עור) ומפחיתה את הסיכון להזרקה תוך-שרירית." },
+            // Q4: עדכון - הוסרו הצבעים הירוק והאדום
+            { id: 4, q: "אינסולין קצר טווח (בולוס) הניתן עבור הארוחה, מוזרק:", a: ["לפני הארוחה", "אחרי הארוחה"], correctIndex: 0, feedback: "נכון! אינסולין בולוס מוזרק לרוב **לפני** הארוחה כדי שיגיע לשיא פעולה בזמן ספיגת הפחמימות." },
+            { id: 5, q: "העט כבר בשימוש פעיל – היכן הוא שומר על יעילותו מבלי להיפגע מחום?", a: ["במקרר", "במקפיא", "בארון מוצל (בטמפרטורת החדר)"], correctIndex: 2, feedback: "בדיוק! לאחר הפתיחה, האינסולין נשמר בטמפרטורת החדר (עד 30 יום, תלוי בסוג) כדי למנוע כאב מהזרקה של נוזל קר." },
+            // Q6: עדכון סעיף א' - הוסרו הסוגריים והטקסט שבתוכם
+            { id: 6, q: "טיטרציה מדויקת – מתי נמדוד את ערכי הסוכר כדי לקבוע את הצורך בהעלאת המינון הבזאלי?", a: ["לפני הזרקת האינסולין", "בבוקר בצום", "בערב לפני השינה", "אחרי ארוחה עיקרית"], correctIndex: 1, feedback: "מעולה! מינון בזאלי נקבע בעיקר על ידי בדיקות סוכר בבוקר בצום, שכן זה משקף את פעולת האינסולין ללא השפעת ארוחות." },
+            { id: 7, q: "המטופל שכח לאכול ארוחת בוקר – מה לגבי הזרקת האינסולין הבזאלי שלו?", a: ["לא מדלגים – אינסולין בזאלי הוא ארוך טווח ובלתי תלוי בארוחות", "כן, מדלגים כדי למנוע היפוגליקמיה"], correctIndex: 0, feedback: "אלופים! האינסולין הבזאלי (ארוך הטווח) חיוני לשמירת רמות סוכר בסיסיות, והוא אינו תלוי בארוחות." }
+        ];
+
+        // --- Utility Functions ---
+
+        /**
+         * Converts score to the corresponding secret code based on the spec.
+         * Max possible score is 7 * (10 + 5) = 105.
+         */
+        function getSecretCode(finalScore) {
+            if (finalScore >= 91) return "INS100000"; // Top score range
+            if (finalScore >= 81) return "INS10025"; // New range for high scores
+            if (finalScore >= 61) return "INS10020";
+            if (finalScore >= 41) return "INS10040";
+            if (finalScore >= 21) return "INS10060";
+            return "INS10080";
+        }
+
+        /**
+         * Copies the secret code to the user's clipboard.
+         * Uses document.execCommand('copy') for better compatibility in iframe environments.
+         */
+        function copyCodeToClipboard() {
+            const codeElement = document.getElementById('secret-code');
+            const code = codeElement.textContent;
+
+            // Create a temporary textarea element to hold the text
+            const tempInput = document.createElement('textarea');
+            tempInput.value = code;
+            document.body.appendChild(tempInput);
+            
+            // Select the text and copy
+            tempInput.select();
+            tempInput.setSelectionRange(0, 99999); // For mobile devices
+            
+            try {
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    const copyBtn = document.getElementById('copy-code-btn');
+                    copyBtn.textContent = 'הועתק! ✔️';
+                    copyBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                    copyBtn.classList.add('bg-green-600');
+                    setTimeout(() => {
+                        copyBtn.textContent = 'העתק קוד סודי';
+                        copyBtn.classList.remove('bg-green-600');
+                        copyBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                    }, 2000);
+                }
+            } catch (err) {
+                console.error('Failed to copy text: ', err);
+            }
+            
+            document.body.removeChild(tempInput);
+        }
+
+        // Expose copyCodeToClipboard globally so it can be called from the HTML onClick
+        window.copyCodeToClipboard = copyCodeToClipboard;
+
+        // --- Game Flow Functions ---
+
+        function startGame() {
+            currentQuestionIndex = 0;
+            score = 0;
+            isAnswerLocked = false;
+            document.getElementById('app').className = 'w-full max-w-xl container-card rounded-2xl p-6 md:p-10';
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            if (currentQuestionIndex >= TOTAL_QUESTIONS) {
+                endGame();
+                return;
+            }
+
+            const qData = questions[currentQuestionIndex];
+            const qNum = currentQuestionIndex + 1;
+
+            const buttonsHTML = qData.a.map((answer, index) => `
+                <button
+                    data-index="${index}"
+                    class="answer-btn w-full text-right p-4 my-2 text-lg bg-gray-50 text-gray-800 rounded-xl hover:bg-indigo-100 transition duration-300 shadow-md transform hover:scale-[1.01] disabled:opacity-50 disabled:cursor-not-allowed"
+                    onclick="selectAnswer(this, ${index})"
+                >
+                    ${String.fromCharCode(0x05D0 + index)}. ${answer}
+                </button>
+            `).join('');
+
+            const content = `
+                <div class="game-container">
+                    <div class="flex justify-between items-center mb-6 border-b pb-4">
+                        <!-- כותרת השאלה מציגה מספר שאלה בלבד --><div class="text-2xl font-bold text-indigo-600 flex items-center">
+                            <i class="fas fa-flask ml-2"></i> שאלה ${qNum} מתוך ${TOTAL_QUESTIONS}
+                        </div>
+                        <div class="text-2xl font-bold text-gray-400">אתגר כנס הסוכרת</div>
+                    </div>
+
+                    <!-- Timer Bar --><div class="w-full bg-gray-200 rounded-full h-3 mb-6 relative">
+                        <div id="timer-bar" class="bg-red-500 h-3 rounded-full transition-all duration-1000" style="width: 100%;"></div>
+                        <div id="timer-text" class="absolute left-1/2 top-0 transform -translate-x-1/2 -translate-y-7 text-sm font-semibold text-gray-700"></div>
+                    </div>
+
+                    <h2 class="text-2xl font-extrabold text-gray-900 mb-6 leading-relaxed">
+                        ${qData.q}
+                    </h2>
+                    
+                    <div id="options-container" class="space-y-3">
+                        ${buttonsHTML}
+                    </div>
+
+                    <!-- הודעת הפידבק המיידי הוסרה בכוונה כדי לשמור על האתגר סודי --></div>
+            `;
+            
+            document.getElementById('app').innerHTML = content;
+            isAnswerLocked = false;
+            startTimer();
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            const timerBar = document.getElementById('timer-bar');
+            const timerText = document.getElementById('timer-text');
+            
+            startTime = Date.now();
+            let timeLeft = TIME_LIMIT;
+            
+            timerText.textContent = `${timeLeft} שניות`;
+
+            timerInterval = setInterval(() => {
+                timeLeft -= 1;
+                
+                if (timeLeft < 0) {
+                    clearInterval(timerInterval);
+                    if (!isAnswerLocked) {
+                        selectAnswer(null, -1); // Time out
+                    }
+                    return;
+                }
+
+                const percentage = (timeLeft / TIME_LIMIT) * 100;
+                timerBar.style.width = `${percentage}%`;
+                timerText.textContent = `${timeLeft} שניות`;
+                
+                // Change bar color as time runs out
+                if (timeLeft <= 7) { // 7 seconds remaining
+                    timerBar.classList.remove('bg-yellow-400', 'bg-green-500');
+                    timerBar.classList.add('bg-red-500');
+                } else if (timeLeft <= 15) { // 15 seconds remaining
+                    timerBar.classList.remove('bg-red-500', 'bg-green-500');
+                    timerBar.classList.add('bg-yellow-400');
+                } else {
+                    timerBar.classList.remove('bg-red-500', 'bg-yellow-400');
+                    timerBar.classList.add('bg-green-500');
+                }
+            }, 1000);
+        }
+
+        function selectAnswer(button, selectedIndex) {
+            if (isAnswerLocked) return;
+            isAnswerLocked = true;
+            clearInterval(timerInterval);
+            
+            // --- הדגשת הכפתור הנבחר ואפקט ה"נעילה" ---
+            document.querySelectorAll('.answer-btn').forEach(btn => {
+                btn.disabled = true;
+                btn.classList.remove('hover:bg-indigo-100', 'hover:scale-[1.01]');
+                btn.classList.add('locked'); // Fade others
+            });
+
+            if (button) {
+                // הדגשת הכפתור הנבחר
+                button.classList.remove('bg-gray-50', 'locked');
+                button.classList.add('selected'); // Use the new 'selected' class for strong blue emphasis
+            }
+            // --- סוף הדגשת הכפתור הנבחר ---
+
+            const qData = questions[currentQuestionIndex];
+            const correctIndex = qData.correctIndex;
+            const timeElapsed = (Date.now() - startTime) / 1000;
+            let pointsAwarded = 0;
+            let bonusAwarded = 0;
+            let isCorrect = selectedIndex === correctIndex;
+
+            // Scoring Logic (Remains hidden until the end)
+            if (isCorrect) {
+                // Base Score: 10 points
+                pointsAwarded = 10;
+                
+                // Speed Bonus: Max 5 points
+                const bonusFactor = Math.max(0, 1 - (timeElapsed / TIME_LIMIT));
+                bonusAwarded = Math.floor(MAX_BONUS * bonusFactor);
+                
+                const totalPoints = pointsAwarded + bonusAwarded;
+                score += totalPoints;
+            } 
+            
+            // Proceed to next question after a brief delay
+            currentQuestionIndex++;
+            setTimeout(loadQuestion, 1500); // 1.5-second delay before next question
+        }
+
+
+        function endGame() {
+            // Cap score at 105 (max attainable score)
+            const finalScore = Math.min(score, 105); 
+            const secretCode = getSecretCode(finalScore);
+            
+            const content = `
+                <div class="text-center p-4">
+                    <h1 class="text-4xl font-extrabold text-indigo-700 mb-2">🎉 InsuQuest - הסתיים!</h1>
+                    <h2 class="text-2xl font-semibold text-gray-700 mb-8">האם את Insulin Master? גלי את הקוד!</h2>
+
+                    <!-- שטח פנוי במקום מד הציון הוסר בכוונה --><div class="h-10 my-8"></div>
+                    
+                    <div class="bg-blue-50 border-r-4 border-blue-400 p-4 rounded-xl shadow-inner mb-8 mt-12">
+                        <p class="text-xl font-bold text-blue-700 mb-2">🎁 הקוד הסודי שלך להגרלה:</p>
+                        <p id="secret-code" class="text-4xl font-extrabold text-blue-900 bg-white inline-block px-6 py-2 rounded-xl border border-blue-300 select-all tracking-wider">${secretCode}</p>
+                        <p class="text-sm text-gray-600 mt-3">יש להזין קוד זה בטופס הרישום בסיום הכנס.</p>
+                        
+                        <!-- כפתור העתקה חדש --><button
+                            id="copy-code-btn"
+                            class="mt-4 px-6 py-2 bg-blue-600 text-white text-lg font-bold rounded-lg shadow-md hover:bg-blue-700 transition duration-300"
+                            onclick="copyCodeToClipboard()"
+                        >
+                            העתק קוד סודי <i class="fas fa-copy mr-2"></i>
+                        </button>
+                    </div>
+
+                    <button 
+                        class="mt-6 px-8 py-4 bg-indigo-600 text-white text-xl font-bold rounded-xl shadow-lg hover:bg-indigo-700 transition duration-300 transform hover:scale-[1.03]"
+                        onclick="startGame()"
+                    >
+                        שחק שוב <i class="fas fa-redo mr-2"></i>
+                    </button>
+                </div>
+            `;
+            document.getElementById('app').innerHTML = content;
+        }
+
+        // --- Initial Load ---
+        function initializeApp() {
+            const content = `
+                <div class="text-center p-4 md:p-8">
+                    <div class="flex justify-center mb-6">
+                         <div class="text-6xl text-indigo-600"><i class="fas fa-medal"></i></div>
+                    </div>
+                    <h1 class="text-4xl font-extrabold text-gray-900 mb-3">InsuQuest – אתגר האינסולין</h1>
+                    <h2 class="text-xl font-light text-gray-600 mb-8">צאו למסע כדי להפוך ל-Insulin Master!</h2>
+                    
+                    <button 
+                        class="w-full px-8 py-4 bg-indigo-600 text-white text-2xl font-bold rounded-xl shadow-2xl hover:bg-indigo-700 transition duration-300 transform hover:scale-105 flex items-center justify-center"
+                        onclick="startGame()"
+                    >
+                        <i class="fas fa-play ml-2"></i> לחץ לתחילת האתגר
+                    </button>
+                    <p class="mt-4 text-sm text-gray-500">פותח במיוחד עבור כנס הסוכרת 10.11.25</p>
+                </div>
+            `;
+            document.getElementById('app').innerHTML = content;
+        }
+
+        window.onload = initializeApp;
+    </script>
+</body>
+</html>
