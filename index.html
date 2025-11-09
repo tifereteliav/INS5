@@ -123,6 +123,8 @@
             { id: 7, q: "המטופל שכח לאכול ארוחת בוקר – מה לגבי הזרקת האינסולין הבזאלי שלו?", a: ["לא מדלגים – אינסולין בזאלי הוא ארוך טווח ובלתי תלוי בארוחות", "כן, מדלגים כדי למנוע היפוגליקמיה"], correctIndex: 0, feedback: "אלופים! האינסולין הבזאלי (ארוך הטווח) חיוני לשמירת רמות סוכר בסיסיות, והוא אינו תלוי בארוחות." }
         ];
 
+        // הוסר מערך הטיפים היומיים והפונקציה getRandomTip בהתאם לבקשת המשתמש.
+
         // --- Utility Functions ---
 
         /**
@@ -360,10 +362,12 @@
 
         // --- Initial Load ---
         function initializeApp() {
+            // הוסר הקריאה ל-getRandomTip()
+
             const content = `
                 <div class="text-center p-4 md:p-8">
                     <div class="flex justify-center mb-6">
-                         <div class="text-6xl text-indigo-600"><i class="fas fa-medal"></i></div>
+                            <div class="text-6xl text-indigo-600"><i class="fas fa-medal"></i></div>
                     </div>
                     <h1 class="text-4xl font-extrabold text-gray-900 mb-3">InsuQuest – אתגר האינסולין</h1>
                     <h2 class="text-xl font-light text-gray-600 mb-8">צאו למסע כדי להפוך ל-Insulin Master!</h2>
@@ -374,6 +378,14 @@
                     >
                         <i class="fas fa-play ml-2"></i> לחץ לתחילת האתגר
                     </button>
+                    
+                    <!-- New Link Section - קישור לאתר הראשי -->
+                    <a href="https://diabetes-challenge.vercel.app" target="_blank"
+                       class="mt-6 inline-flex items-center justify-center w-full px-8 py-3 text-lg font-semibold text-indigo-600 bg-indigo-100 rounded-xl shadow-md hover:bg-indigo-200 transition duration-300 transform hover:scale-[1.02]">
+                        <i class="fas fa-globe ml-2"></i>  מעבר לאתר אתגר הסוכרת הראשי
+                    </a>
+                    <!-- End New Link Section -->
+
                     <p class="mt-4 text-sm text-gray-500">פותח במיוחד עבור כנס הסוכרת 10.11.25</p>
                 </div>
             `;
